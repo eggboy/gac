@@ -381,6 +381,33 @@ class TestAzureOpenAIURLConstruction:
                 expected_url = "https://test-resource.openai.azure.com/openai/deployments/my-gpt4-deployment/chat/completions?api-version=2024-02-15-preview"
                 assert called_url == expected_url
 
+    def test_azure_request_body_uses_max_completion_tokens(self):
+        """Regression: Azure reasoning models (gpt-5.x, o-series) reject `max_tokens`.
+
+        The request body must use `max_completion_tokens` only, with no
+        `max_tokens` key. Mirrors the OpenAI provider behavior.
+        """
+        with patch.dict(
+            "os.environ",
+            {
+                "AZURE_OPENAI_API_KEY": "test-key",
+                "AZURE_OPENAI_ENDPOINT": "https://test-resource.openai.azure.com",
+                "AZURE_OPENAI_API_VERSION": "2025-01-01-preview",
+            },
+        ):
+            with patch("gac.providers.base.httpx.post") as mock_post:
+                mock_response = MagicMock()
+                mock_response.json.return_value = {"choices": [{"message": {"content": "feat: x"}}]}
+                mock_response.raise_for_status = MagicMock()
+                mock_post.return_value = mock_response
+
+                call_azure_openai_api("gpt-5.4-mini", [{"role": "user", "content": "hi"}], 0.7, 256)
+
+                body = mock_post.call_args.kwargs["json"]
+                assert "max_completion_tokens" in body
+                assert body["max_completion_tokens"] == 256
+                assert "max_tokens" not in body
+
 
 @pytest.mark.integration
 class TestAzureOpenAIIntegration:

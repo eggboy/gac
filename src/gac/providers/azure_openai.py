@@ -59,8 +59,21 @@ class AzureOpenAIProvider(OpenAICompatibleProvider):
         reasoning_effort: str | None = None,
         **kwargs: Any,
     ) -> dict[str, Any]:
-        """Build request body for Azure OpenAI."""
-        body: dict[str, Any] = {"messages": messages, "temperature": temperature, "max_tokens": max_tokens, **kwargs}
+        """Build request body for Azure OpenAI.
+
+        Azure OpenAI rejects ``max_tokens`` on newer reasoning model deployments
+        (``gpt-5.x``, ``o1``/``o3``/``o4``-series) with HTTP 400 — they require
+        ``max_completion_tokens``. Modern Azure API versions
+        (``2024-10-01-preview`` and later) accept ``max_completion_tokens`` for
+        all chat-completion models, so we swap unconditionally, matching the
+        OpenAI provider.
+        """
+        body: dict[str, Any] = {
+            "messages": messages,
+            "temperature": temperature,
+            "max_completion_tokens": max_tokens,
+            **kwargs,
+        }
         if reasoning_effort:
             body["reasoning_effort"] = reasoning_effort
         return body
